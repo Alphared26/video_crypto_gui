@@ -4,7 +4,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use eframe::egui::{self, Color32, RichText, Rounding, Stroke, Vec2};
 
 use crate::types::{format_bytes, CryptoMode, LogEntry, LogLevel, ProgressReport, TaskResult};
-use crate::worker::{build_output_path, run_crypto_task, BUFFER_SIZE};
+use crate::worker::{build_output_path, is_encrypted_path, run_crypto_task, BUFFER_SIZE};
 
 const COLOR_BASE: Color32 = Color32::from_rgb(0x0F, 0x17, 0x2A);
 const COLOR_CARD: Color32 = Color32::from_rgb(0x1E, 0x29, 0x3B);
@@ -116,44 +116,45 @@ impl CryptoApp {
         self.last_error = None;
         self.progress = 0.0;
 
-        // Prevent accidentally re-processing the plain original video when switching to Decrypt.
-        if let Some(current) = &self.input_path {
-            let name = current
-                .file_name()
-                .and_then(|s| s.to_str())
-                .unwrap_or("")
-                .to_lowercase();
-            let looks_encrypted = name.contains("_encrypted.");
-
-            if next == OperationKind::Decrypt && !looks_encrypted {
-                self.input_path = None;
-                self.file_size_bytes = 0;
-                self.total_chunks = 0;
-                self.total_bytes = 0;
-                self.bytes_processed = 0;
-                self.status = "Pilih file terenkripsi (*_encrypted.mp4)".to_string();
-                self.logs.push(LogEntry::now(
-                    LogLevel::Info,
-                    "Mode diubah ke Dekripsi. Pilihan file direset agar video asli tidak diproses ulang.",
-                ));
-            } else if next == OperationKind::Encrypt && looks_encrypted {
-                self.input_path = None;
-                self.file_size_bytes = 0;
-                self.total_chunks = 0;
-                self.total_bytes = 0;
-                self.bytes_processed = 0;
-                self.status = "Pilih file video asli untuk dienkripsi".to_string();
-                self.logs.push(LogEntry::now(
-                    LogLevel::Info,
-                    "Mode diubah ke Enkripsi. Pilih file video asli yang belum terenkripsi.",
-                ));
+        if next == OperationKind::Decrypt {
+            if let Some(last) = self.last_encrypted_path.clone().filter(|p| p.is_file()) {
+                self.load_file_path(last);
+                return;
             }
+        }
+        if self
+            .input_path
+            .as_deref()
+            .is_some_and(|p| is_encrypted_path(p) == next.is_encrypt())
+        {
+            self.input_path = None;
+            self.file_size_bytes = 0;
+            self.total_chunks = 0;
+            self.total_bytes = 0;
+            self.current_chunk = 0;
+            self.bytes_processed = 0;
+            self.status = if next.is_encrypt() {
+                "Pilih file video asli"
+            } else {
+                "Pilih file terenkripsi (.enc atau *_encrypted.mp4 lama)"
+            }
+            .to_string();
         }
     }
 
     fn load_file_path(&mut self, path: PathBuf) {
+        if is_encrypted_path(&path) == self.operation.is_encrypt() {
+            let msg = if self.operation.is_encrypt() {
+                "Pilih file video asli, bukan file terenkripsi."
+            } else {
+                "Pilih .enc atau file lama *_encrypted.mp4."
+            };
+            self.last_error = Some(msg.to_string());
+            self.logs.push(LogEntry::now(LogLevel::Error, msg));
+            return;
+        }
         match std::fs::metadata(&path) {
-            Ok(meta) => {
+            Ok(meta) if meta.is_file() => {
                 let len = meta.len();
                 let chunks = ((len as usize).max(1)).div_ceil(BUFFER_SIZE);
                 self.file_size_bytes = len;
@@ -175,6 +176,11 @@ impl CryptoApp {
                 ));
                 self.input_path = Some(path);
             }
+            Ok(_) => {
+                let msg = "Input harus berupa file.";
+                self.last_error = Some(msg.to_string());
+                self.logs.push(LogEntry::now(LogLevel::Error, msg));
+            }
             Err(err) => {
                 let msg = format!("Gagal membaca file: {}", err);
                 self.last_error = Some(msg.clone());
@@ -187,13 +193,15 @@ impl CryptoApp {
         let title = if self.operation.is_encrypt() {
             "Pilih File Video Asli"
         } else {
-            "Pilih File Video Terenkripsi (*_encrypted.mp4)"
+            "Pilih File Terenkripsi (.enc / MP4 lama)"
         };
-        if let Some(path) = rfd::FileDialog::new()
-            .set_title(title)
-            .add_filter("Video", &["mp4", "mkv", "avi", "mov"])
-            .pick_file()
-        {
+        let dialog = rfd::FileDialog::new().set_title(title);
+        let dialog = if self.operation.is_encrypt() {
+            dialog.add_filter("Video umum", &["mp4", "mkv", "avi", "mov", "webm", "m4v"])
+        } else {
+            dialog.add_filter("Terenkripsi (.enc dan MP4 lama)", &["enc", "mp4"])
+        };
+        if let Some(path) = dialog.add_filter("Semua file", &["*"]).pick_file() {
             self.load_file_path(path);
         }
     }
@@ -406,7 +414,7 @@ impl eframe::App for CryptoApp {
                         let step_title = if self.operation.is_encrypt() {
                             "1. Pilih File Video Sumber"
                         } else {
-                            "1. Pilih File Video Terenkripsi (*_encrypted.mp4)"
+                            "1. Pilih File Terenkripsi (.enc / MP4 lama)"
                         };
                         section_title(ui, step_title);
 
@@ -475,9 +483,9 @@ impl eframe::App for CryptoApp {
                                 );
                             } else {
                                 let empty_hint = if self.operation.is_encrypt() {
-                                    "Belum ada file dipilih. Klik 'Pilih File Video...' atau seret file (.mp4, .mkv, .avi, .mov) ke sini."
+                                    "Belum ada file dipilih. Klik 'Pilih File Video...' atau seret file video ke sini."
                                 } else {
-                                    "Belum ada file terenkripsi dipilih. Klik 'Pilih File Video...' atau gunakan hasil enkripsi terakhir."
+                                    "Belum ada file terenkripsi dipilih. Pilih atau seret .enc maupun *_encrypted.mp4 lama."
                                 };
                                 ui.label(
                                     RichText::new(empty_hint)
