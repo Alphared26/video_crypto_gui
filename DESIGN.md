@@ -21,6 +21,6 @@ Design Read: Reading this as: Aplikasi utilitas kriptografi video desktop untuk 
 
 ## 3. UX Flow & Pencegahan Salah File
 - **Single-Action Button + Segmented Mode:** Pengguna memilih mode `Enkripsi` atau `Dekripsi` terlebih dahulu. Tombol eksekusi utama hanya 1 dan berubah fungsi serta labelnya (`Mulai Enkripsi Video` atau `Mulai Dekripsi Video`).
-- **Auto-Guard Pergantian Mode:** Saat berpindah dari `Enkripsi` ke `Dekripsi`, jika file yang terpilih bukan file terenkripsi (`*_encrypted.mp4`), pilihan file otomatis direset agar video asli tidak diproses ulang secara tidak sengaja. Jika baru saja menyelesaikan enkripsi, tersedia tombol pintas `Gunakan Hasil Enkripsi Terakhir`.
+- **Auto-Guard Pergantian Mode:** Dekripsi otomatis memilih hasil enkripsi terakhir jika masih tersedia. Pilihan yang tidak sesuai mode direset. Dekripsi menerima `.enc` dan `*_encrypted.mp4` lama.
 - **Preview Input -> Output:** Sebelum tombol diklik, panel eksekusi menampilkan nama file input dan nama file output yang akan dihasilkan.
 - **Drag & Drop + File Picker:** Mendukung klik `Pilih File Video...` maupun seret-lepas file langsung ke jendela aplikasi.
