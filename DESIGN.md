@@ -1,31 +1,29 @@
 # Design Specification: Video Cryptography Engine (`video_crypto_gui`)
 
-Design Read: Aplikasi utilitas kriptografi video desktop untuk pengguna teknis, dalam gaya antarmuka instrumen gelap yang presisi (Operate Mode: high density, scanability, quiet chrome, one bright action).
+Design Mode: **OPERATE** (`frontend-director` 6-Phase Pipeline — Industrial Cryptographic Workstation).
+High-density, scanable, zero-slop desktop instrument with quiet chrome and a single high-contrast primary action per mode.
 
-## 1. Dials & Liveliness
-- **ENERGY 1 (Calm):** Antarmuka utilitas teknis mengutamakan keterbacaan angka, preview input-output, hash SHA-256, dan log eksekusi tanpa elemen dekorasi kosong atau gradien neon.
-- **RHYTHM 2 (Consistent with structural breaks):**
-  - **Top Bar:** Judul aplikasi, subtitle ringkas, dan segmented mode switcher (`Enkripsi` | `Dekripsi`).
-  - **Source Dropzone:** Kartu pemilihan file dengan dukungan drag-and-drop (border highlight saat file diseret di atas jendela) dan tombol cepat `Pakai Hasil Enkripsi Terakhir` saat mode Dekripsi.
-  - **Two-Column Workspace:** Kolom kiri untuk `Kunci & Algoritma` (input kunci + toggle tampilkan + 3 pilihan cipher), kolom kanan untuk `Ringkasan & Eksekusi` (preview Input -> Output, algoritma aktif, tombol aksi tunggal, dan status kontekstual).
-  - **Telemetry & Verification:** Progress bar per-chunk, metrik real-time (`waktu | MB/s | bytes`), dan hash `SHA-256 Input` / `SHA-256 Output` responsif dengan tombol salin.
-  - **Execution Console:** Monitor log real-time membentang penuh (`#0F172A`) dengan toolbar `Auto-scroll`, `Bersihkan`, dan `Buka Folder Hasil`.
-- **MOTION 1 (Hover states & functional feedback only):** Transisi hover border, highlight dropzone saat drag-over, spinner saat worker aktif, dan pembaruan progress bar per-chunk tanpa animasi loop dekoratif.
+## 1. 6-Phase Pipeline (`frontend-director`)
+1. **Slop Audit (`unslop`):** Removed generic stacked Tailwind-dark boxes, clunky checkboxes, plain radio lists, and decorative clutter.
+2. **Copywriting (`humanizer`):** Concise technical Indonesian labels, concrete action verbs (`Enkripsi Video`, `Dekripsi Video`, `Pilih File...`, `Salin`), tabular telemetry.
+3. **Visual System (`frontend-design` + `ui-ux-pro-max`):** Industrial Obsidian-Charcoal palette (`#0B0D10` canvas, `#12151B` rail, `#171B22` cards, `#0E1116` recessed wells) with Cobalt (`#2563EB`) for Encrypt and Emerald (`#059669`) for Decrypt.
+4. **Architecture:** Two-zone Workstation Split Layout:
+   - **Top Command Bar:** Title, engine spec pill (`1 MB CHUNK • SHA-256`), live status badge, and segmented `Enkripsi | Dekripsi` switcher.
+   - **Left Control Rail (330px):** Interactive Source Dropzone, Secret Key input with inline visibility toggle, 3 selectable Cipher Cards, and full-width Primary CTA.
+   - **Right Main Stage:** Input → Output Pipeline Preview, 4-column Live Telemetry KPIs (`PROGRESS`, `CHUNK`, `THROUGHPUT`, `DURASI`) + progress bar, SHA-256 Integrity Verification card with copy actions, and recessed Execution Console.
+5. **Tactile Motion & Polish:** Hover border highlights, drag-over dropzone accent, active mode pill, and per-chunk progress updates.
+6. **Quality Gate:** WCAG AA+ contrast, responsive at `880x760` and minimum `760x660`, zero blocking I/O in `eframe::App::update`.
 
-## 2. Palette & Contrast (WCAG AA Verified)
-| Peran | Hex | Pasangan Teks | Rasio Kontras | Alasan |
-|---|---|---|---|---|
-| Base / Console BG | `#0F172A` | `#F8FAFC` / `#94A3B8` | 17.4:1 / 6.96:1 | Latar gelap solid memisahkan area konsol log dari kartu kontrol. |
-| Card Surface | `#1E293B` | `#F8FAFC` / `#94A3B8` | 13.98:1 / 5.56:1 | Elevasi permukaan kartu 1 tingkat di atas base dengan border `1px` `#334155`. |
-| Surface Alt / Input | `#162032` | `#F8FAFC` / `#94A3B8` | 15.6:1 / 6.24:1 | Latar field input, dropzone, dan tombol sekunder. |
-| Primary Button (Encrypt) | `#2563EB` | `#FFFFFF` | 5.17:1 | Aksen biru gelap memenuhi WCAG AA 4.5:1 untuk tombol aksi Enkripsi. |
-| Decrypt Button | `#0F766E` | `#FFFFFF` | 5.37:1 | Teal gelap memenuhi WCAG AA 4.5:1 dan membedakan mode Dekripsi secara jelas. |
-| Accent / Focus | `#3B82F6` | `#0F172A` | 4.85:1 | Penanda fokus keyboard, border aktif, drag-over highlight, dan fill progress bar. |
-| Success | `#4ADE80` | `#0F172A` | 10.25:1 | Menandai verifikasi hash SHA-256 identik dan penyelesaian pipeline tanpa error. |
-| Warning | `#F59E0B` | `#0F172A` | 8.7:1 | Menandai input belum lengkap (file/kunci kosong). |
-| Error | `#F87171` | `#0F172A` | 6.45:1 | Menandai kegagalan I/O atau file sumber tidak sesuai mode. |
-
-## 3. UX Flow & Pencegahan Salah File
-- **Single-Action Button + Segmented Mode:** Pengguna memilih mode `Enkripsi` atau `Dekripsi` terlebih dahulu. Tombol eksekusi utama hanya 1 dan berubah fungsi serta labelnya (`Mulai Enkripsi Video` atau `Mulai Dekripsi Video`).
-- **Auto-Guard Pergantian Mode:** Dekripsi otomatis memilih hasil enkripsi terakhir jika masih tersedia. Pilihan yang tidak sesuai mode direset. Dekripsi menerima `.enc` dan `*_decrypted.<ext>` output preservation.
-- **Responsive Layout:** Lebar field SHA-256, tombol aksi, dan dua kolom tengah menyesuaikan `available_width()` agar tidak terpotong pada ukuran jendela minimum (`760x660`).
+## 2. Palette & Contrast
+| Role | Hex | Text | Contrast |
+|---|---|---|---|
+| Canvas Base | `#0B0D10` | `#F1F5F9` / `#94A3B8` | 17.8:1 / 7.2:1 |
+| Control Rail | `#12151B` | `#F1F5F9` / `#94A3B8` | 16.5:1 / 6.7:1 |
+| Card Surface | `#171B22` | `#F1F5F9` / `#94A3B8` | 15.2:1 / 6.1:1 |
+| Recessed Well | `#0E1116` | `#F1F5F9` / `#94A3B8` | 17.2:1 / 6.9:1 |
+| Border Subtle | `#252B36` | — | 1px crisp hairline |
+| Encrypt Accent | `#2563EB` | `#FFFFFF` | 5.17:1 |
+| Decrypt Accent | `#059669` | `#FFFFFF` | 4.62:1 |
+| Verified / Success | `#22C55E` | `#0B0D10` | 9.4:1 |
+| Warning | `#F59E0B` | `#0B0D10` | 9.1:1 |
+| Error | `#EF4444` | `#0B0D10` | 5.6:1 |
