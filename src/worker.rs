@@ -11,18 +11,40 @@ use crate::types::{format_bytes, CryptoMode, LogEntry, LogLevel, ProgressReport,
 
 pub const BUFFER_SIZE: usize = 1_048_576;
 
+fn is_enc(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("enc"))
+}
+
+fn legacy_stem(path: &Path) -> Option<&str> {
+    path.extension()
+        .filter(|ext| ext.eq_ignore_ascii_case("mp4"))?;
+    path.file_stem()?.to_str()?.strip_suffix("_encrypted")
+}
+
+pub fn is_encrypted_path(path: &Path) -> bool {
+    is_enc(path) || legacy_stem(path).is_some()
+}
+
 pub fn build_output_path(input_path: &Path, encrypt: bool) -> PathBuf {
-    let parent = input_path.parent().unwrap_or_else(|| Path::new("."));
-    let stem = input_path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("video");
-    let suffix = if encrypt {
-        "_encrypted.mp4"
-    } else {
-        "_decrypted.mp4"
-    };
-    parent.join(format!("{}{}", stem, suffix))
+    if encrypt {
+        let mut name = input_path.file_name().unwrap_or_default().to_os_string();
+        name.push(".enc");
+        return input_path.with_file_name(name);
+    }
+
+    if let Some(stem) = legacy_stem(input_path) {
+        return input_path.with_file_name(format!("{stem}_decrypted.mp4"));
+    }
+
+    let original = input_path.with_extension("");
+    let mut name = original.file_stem().unwrap_or_default().to_os_string();
+    name.push("_decrypted");
+    if let Some(ext) = original.extension() {
+        name.push(".");
+        name.push(ext);
+    }
+    input_path.with_file_name(name)
 }
 
 pub fn run_crypto_task(
@@ -49,7 +71,7 @@ pub fn run_crypto_task(
     let op_label = if encrypt { "ENKRIPSI" } else { "DEKRIPSI" };
     let op_title = if encrypt { "Enkripsi" } else { "Dekripsi" };
 
-    if !input_path.exists() {
+    if !input_path.is_file() {
         let msg = format!(
             "[ERROR] File input tidak ditemukan atau tidak dapat diakses: {}",
             input_path.display()
@@ -67,8 +89,12 @@ pub fn run_crypto_task(
         return;
     }
 
-    if key.is_empty() {
-        let msg = "[ERROR] Kunci enkripsi wajib diisi.".to_string();
+    if key.is_empty() || is_encrypted_path(&input_path) == encrypt {
+        let msg = if key.is_empty() {
+            "[ERROR] Kunci enkripsi wajib diisi."
+        } else {
+            "[ERROR] Enkripsi menerima video asli; dekripsi menerima .enc atau *_encrypted.mp4 lama."
+        }.to_string();
         send_log(LogLevel::Error, msg.clone());
         let _ = tx_result.send(TaskResult {
             success: false,
@@ -146,7 +172,7 @@ pub fn run_crypto_task(
         }
     };
 
-    let out_file = match File::create(&output_path) {
+    let out_file = match File::create_new(&output_path) {
         Ok(f) => f,
         Err(err) => {
             let msg = format!("[ERROR] Gagal membuat file output: {}", err);
@@ -275,6 +301,8 @@ pub fn run_crypto_task(
     );
 
     if let Err(err) = writer.flush() {
+        drop(writer);
+        let _ = std::fs::remove_file(&output_path);
         let msg = format!("[ERROR] Gagal flush output ke disk: {}", err);
         send_log(LogLevel::Error, msg.clone());
         let _ = tx_result.send(TaskResult {
@@ -330,55 +358,68 @@ mod tests {
     use super::*;
     use std::sync::mpsc;
 
-    #[test]
-    fn worker_file_round_trip_sha256_match() {
-        let temp_dir = std::env::temp_dir().join("video_crypto_gui_test");
-        let _ = std::fs::create_dir_all(&temp_dir);
-        let src_path = temp_dir.join("sample_test.mp4");
-        let payload: Vec<u8> = (0..(1_200_000))
-            .map(|i| ((i * 17 + 3) & 0xFF) as u8)
-            .collect();
-        std::fs::write(&src_path, &payload).unwrap();
-
+    fn process(path: &Path, mode: CryptoMode, encrypt: bool) -> TaskResult {
         let (tx_p, _rx_p) = mpsc::channel();
         let (tx_l, _rx_l) = mpsc::channel();
         let (tx_r, rx_r) = mpsc::channel();
-
         run_crypto_task(
-            src_path.clone(),
-            "test-key-123".to_string(),
-            CryptoMode::SuperEncryption,
-            true,
+            path.into(),
+            "test-key".into(),
+            mode,
+            encrypt,
             tx_p,
             tx_l,
             tx_r,
             None,
         );
-        let enc_res = rx_r.recv().unwrap();
-        assert!(enc_res.success);
-        let enc_path = enc_res.output_path.unwrap();
+        rx_r.recv().unwrap()
+    }
 
-        let (tx_p2, _rx_p2) = mpsc::channel();
-        let (tx_l2, _rx_l2) = mpsc::channel();
-        let (tx_r2, rx_r2) = mpsc::channel();
-
-        run_crypto_task(
-            enc_path.clone(),
-            "test-key-123".to_string(),
-            CryptoMode::SuperEncryption,
-            false,
-            tx_p2,
-            tx_l2,
-            tx_r2,
-            None,
-        );
-        let dec_res = rx_r2.recv().unwrap();
-        assert!(dec_res.success);
-        assert_eq!(enc_res.sha256_in, dec_res.sha256_out);
-
-        let dec_path = dec_res.output_path.unwrap();
-        let _ = std::fs::remove_file(src_path);
-        let _ = std::fs::remove_file(enc_path);
-        let _ = std::fs::remove_file(dec_path);
+    #[test]
+    fn worker_round_trip_preserves_extension_and_bytes() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("video-crypto-{}-{nonce}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let payload: Vec<u8> = (0..1_200_000)
+            .map(|i| ((i * 17 + 3) & 0xFF) as u8)
+            .collect();
+        for (name, enc_name, dec_name, mode) in [
+            (
+                "sample.cut.MKV",
+                "sample.cut.MKV.enc",
+                "sample.cut_decrypted.MKV",
+                CryptoMode::SuperEncryption,
+            ),
+            (
+                "sample.mp4",
+                "sample.mp4.enc",
+                "sample_decrypted.mp4",
+                CryptoMode::Vigenere,
+            ),
+        ] {
+            let src = dir.join(name);
+            let enc_path = dir.join(enc_name);
+            let dec_path = dir.join(dec_name);
+            std::fs::write(&src, &payload).unwrap();
+            let enc = process(&src, mode, true);
+            assert_eq!(enc.output_path.as_deref(), Some(enc_path.as_path()));
+            let ciphertext = std::fs::read(&enc_path).unwrap();
+            assert!(!process(&src, mode, true).success);
+            assert_eq!(std::fs::read(&enc_path).unwrap(), ciphertext);
+            let dec = process(&enc_path, mode, false);
+            assert_eq!(dec.output_path.as_deref(), Some(dec_path.as_path()));
+            assert_eq!(enc.sha256_in, dec.sha256_out);
+            assert_eq!(std::fs::read(dec_path).unwrap(), payload);
+            assert_eq!(std::fs::read(src).unwrap(), payload);
+        }
+        let legacy = dir.join("sample.cut_encrypted.mp4");
+        std::fs::copy(dir.join("sample.mp4.enc"), &legacy).unwrap();
+        let dec = process(&legacy, CryptoMode::Vigenere, false);
+        assert_eq!(dec.output_path, Some(dir.join("sample.cut_decrypted.mp4")));
+        assert_eq!(std::fs::read(dec.output_path.unwrap()).unwrap(), payload);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

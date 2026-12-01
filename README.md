@@ -12,6 +12,11 @@ Aplikasi desktop Rust (`eframe` / `egui`) untuk enkripsi dan dekripsi file video
 - Verifikasi SHA-256 input/output serta perbandingan otomatis saat dekripsi.
 - Pemilihan mode operasi (`Enkripsi` / `Dekripsi`) dengan proteksi agar file video asli tidak diproses ulang.
 
+## Nama File Output
+- `video.mkv` dienkripsi menjadi `video.mkv.enc`, lalu didekripsi menjadi `video_decrypted.mkv`. Titik tambahan dan kapitalisasi ekstensi dipertahankan.
+- Sumber dan output yang sudah ada tidak ditimpa. Pindahkan output lama sebelum mengulang proses.
+- File lama `nama_encrypted.mp4` tetap dapat didekripsi dengan kunci dan algoritma yang sama. Nama lama tidak menyimpan ekstensi sumber: aplikasi menggunakan `.mp4` sebagai fallback, bukan mendeteksi format. Jika sumbernya bukan MP4 dan ekstensi aslinya diketahui, ubah nama file lama menjadi `nama.<ekstensi-asli>.enc` sebelum dekripsi.
+
 ## Struktur Proyek
 - `src/main.rs`: Entry point dan konfigurasi window `eframe`.
 - `src/app.rs`: State UI, tema Dark Mode, layout 2 kolom, dan polling channel non-blocking.
