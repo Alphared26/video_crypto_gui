@@ -1,26 +1,26 @@
-# Design Specification: Video Cryptography Engine (`video_crypto_gui`)
+# Design Specification: Media Cryptography Engine (`video_crypto_gui`)
 
-Design Read: Reading this as: Aplikasi utilitas kriptografi video desktop untuk pengguna teknis, dalam gaya antarmuka instrumen gelap yang presisi, dial ENERGY 1 / RHYTHM 2 / MOTION 1.
+Design Read: Aplikasi utilitas kriptografi media desktop (*Obsidian Carbon Studio*) untuk enkripsi dan dekripsi lossless semua jenis media (video, audio, gambar, dokumen, dan file biner lainnya) berbasis streaming chunk 1 MB.
 
 ## 1. Dials & Liveliness
-- **ENERGY 1 (Calm):** Antarmuka utilitas teknis mengutamakan keterbacaan angka, preview input-output, hash, dan log eksekusi tanpa elemen dekorasi kosong.
-- **RHYTHM 2 (Consistent with structural breaks):** Header memuat pemilih Operasi (`Enkripsi` | `Dekripsi`), area tengah membagi konfigurasi dan panel eksekusi dalam dua kolom proporsional, sedangkan monitor log di bagian bawah membentang penuh (`#0F172A`).
-- **MOTION 1 (Hover states & functional feedback only):** Transisi hover tombol, spinner saat worker aktif, dan pembaruan progress bar per-chunk tanpa animasi loop dekoratif.
+- **ENERGY 1 (Calm Precision):** Antarmuka instrumen gelap non-generik yang memprioritaskan keterbacaan file, badge tipe media, preview pipeline input-output, hash SHA-256, dan konsol eksekusi tanpa dekorasi berlebihan.
+- **RHYTHM 2 (Two-Column Workspace + Console):** Top command bar memuat status pill dinamis dan segmented mode switcher (`Enkripsi` | `Dekripsi`), workspace tengah membagi target media & cipher (kiri) dengan pipeline eksekusi & verifikasi SHA-256 (kanan), sedangkan konsol eksekusi membentang penuh di bagian bawah (`#090B0E`).
+- **MOTION 1 (Functional Feedback Only):** Hover highlight pada kartu algoritma, dashed dropzone aktif saat *drag-and-drop*, spinner saat worker berjalan, dan pembaruan progress bar per chunk 1 MB.
 
-## 2. Palette & Contrast (WCAG AA Verified)
-| Peran | Hex | Pasangan Teks | Rasio Kontras | Alasan (R-31) |
-|---|---|---|---|---|
-| Base / Console BG | `#0F172A` | `#F8FAFC` / `#94A3B8` | 17.4:1 / 6.96:1 | Latar gelap solid memisahkan area konsol log dari kartu kontrol. |
-| Card Surface | `#1E293B` | `#F8FAFC` / `#94A3B8` | 13.98:1 / 5.56:1 | Elevasi permukaan kartu 1 tingkat di atas base tanpa drop shadow berlebih. |
-| Primary Button | `#2563EB` | `#FFFFFF` | 5.17:1 | Aksen biru gelap memenuhi WCAG AA 4.5:1 untuk tombol aksi Enkripsi. |
-| Decrypt Button | `#0D9488` | `#FFFFFF` | 3.74:1 (Large/Bold) / `#0F766E` `#FFFFFF` 5.37:1 | Gunakan `#0F766E` untuk tombol Dekripsi agar kontras teks putih > 4.5:1 dan membedakan mode operasi secara jelas. |
-| Accent / Focus | `#3B82F6` | `#0F172A` | 4.85:1 | Penanda fokus keyboard, border aktif, dan fill progress bar. |
-| Success | `#4ADE80` | `#0F172A` | 10.25:1 | Menandai verifikasi hash dan penyelesaian pipeline tanpa error. |
-| Warning | `#F59E0B` | `#0F172A` | 8.7:1 | Menandai file tidak sesuai mode operasi atau input belum lengkap. |
-| Error | `#F87171` | `#0F172A` | 6.45:1 | Menandai kegagalan I/O atau file sumber tidak ditemukan. |
+## 2. Palette & Contrast (Obsidian Carbon)
+| Peran | Hex | Pasangan Teks | Kegunaan |
+|---|---|---|---|
+| Base Canvas | `#0B0D10` | `#F3F5F8` / `#949EB0` | Latar belakang utama jendela aplikasi. |
+| Elevated Surface | `#13161C` | `#F3F5F8` / `#949EB0` | Panel kontrol dengan border tipis `#222731`. |
+| Recessed Well | `#090B0E` | `#F3F5F8` / `#646E80` | Dropzone, field SHA-256, dan konsol log eksekusi. |
+| Encrypt Accent | `#2563EB` / `#3B82F6` | `#FFFFFF` | Identitas tombol utama, seleksi kartu, dan progress bar saat mode Enkripsi. |
+| Decrypt Accent | `#059669` / `#10B981` | `#FFFFFF` | Identitas tombol utama, seleksi kartu, dan progress bar saat mode Dekripsi. |
+| Verified / Success | `#34D399` | `#090B0E` | Penanda penyelesaian proses dan badge `SHA-256 MATCH`. |
+| Warning | `#FBBF24` | `#090B0E` | Peringatan input belum lengkap dan badge media gambar. |
+| Error | `#F87171` | `#090B0E` | Penanda kegagalan I/O atau validasi input. |
 
-## 3. UX Flow & Pencegahan Salah File
-- **Single-Action Button + Segmented Mode:** Pengguna memilih mode `Enkripsi` atau `Dekripsi` terlebih dahulu. Tombol eksekusi utama hanya 1 dan berubah fungsi serta labelnya (`Mulai Enkripsi Video` atau `Mulai Dekripsi Video`).
-- **Auto-Guard Pergantian Mode:** Saat berpindah dari `Enkripsi` ke `Dekripsi`, jika file yang terpilih bukan file terenkripsi (`*_encrypted.mp4`), pilihan file otomatis direset agar video asli tidak diproses ulang secara tidak sengaja. Jika baru saja menyelesaikan enkripsi, tersedia tombol pintas `Gunakan Hasil Enkripsi Terakhir`.
-- **Preview Input -> Output:** Sebelum tombol diklik, panel eksekusi menampilkan nama file input dan nama file output yang akan dihasilkan.
-- **Drag & Drop + File Picker:** Mendukung klik `Pilih File Video...` maupun seret-lepas file langsung ke jendela aplikasi.
+## 3. Dukungan Semua Media & Alur UX
+- **Universal Media Support + Ekstensi Asli Dipertahankan:** Mendukung seluruh ekstensi media umum (**Video:** `.mp4`, `.mkv`, `.avi`, `.mov`, `.webm`, dll.; **Audio:** `.mp3`, `.wav`, `.flac`, `.aac`, `.ogg`, dll.; **Gambar:** `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, dll.; **Dokumen/Arsip & Semua File:** `.pdf`, `.docx`, `.zip`, dll.). Saat dienkripsi, output mempertahankan ekstensi asli (`<nama>_encrypted.<ext>`) sehingga tetap dikenali ekstensinya namun tidak bisa dibuka/diputar hingga didekripsi kembali (`<nama>_decrypted.<ext>`).
+- **Auto-Guard Pergantian Mode:** Berpindah dari `Enkripsi` ke `Dekripsi` otomatis mereset pilihan file jika `file_stem` tidak berakhiran `_encrypted`, dan sebaliknya. Tersedia tombol cepat `Pakai Hasil Terakhir` setelah enkripsi selesai.
+- **Drag & Drop + File Picker:** Mendukung seret-lepas file apa pun langsung ke jendela aplikasi serta dialog pemilihan file dengan filter utama `Semua File & Media (*)` dan filter kategori khusus.
+- **Visualisasi 5 Tahap & Mode Presentasi:** Proses dibagi eksplisit ke dalam 5 tahap (`1. Kunci & Seed` $\rightarrow$ `2. Sampel Header` $\rightarrow$ `3. Proses Cipher` $\rightarrow$ `4. Stream Chunk` $\rightarrow$ `5. SHA-256`) dengan 3 pilihan alur (`Cepat`, `Bertahap (Auto)`, dan `Presentasi (Klik Lanjut)`) serta tab khusus **Bedah Proses** untuk menampilkan penurunan kunci FNV-1a, rumus nyata Byte #0, tabel transformasi 8 byte pertama, dan perbandingan header input vs output.
